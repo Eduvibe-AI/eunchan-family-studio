@@ -19,7 +19,7 @@ if %ERRORLEVEL% NEQ 0 (
 
 :: 2. 마이크로소프트 엣지 브라우저로 직통 연결 (인준/선희 AI 신경망 목소리 무료 지원)
 echo [2/2] Microsoft Edge 브라우저를 엽니다...
-set "TARGET_URL=http://localhost:8800/?pin=7979"
+set "TARGET_URL=http://localhost:8800/"
 
 if exist "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" (
     start "" "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" "%TARGET_URL%"

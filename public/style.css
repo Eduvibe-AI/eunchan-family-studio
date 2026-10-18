@@ -10551,3 +10551,8 @@ button:focus-visible, [role="button"]:focus-visible, [onclick]:focus-visible, a:
     scroll-behavior: auto !important;
   }
 }
+
+/* 분석 막대: 이야기·타자·두뇌 */
+.bar-fill.story { background: linear-gradient(90deg, #f472b6, #db2777); }
+.bar-fill.typing { background: linear-gradient(90deg, #a3a3a3, #525252); }
+.bar-fill.brain { background: linear-gradient(90deg, #fb923c, #ea580c); }

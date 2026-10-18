@@ -622,6 +622,12 @@ class EduApp {
         this.familyPin = this.familyPin || '7979';
         this.isAuthorized = true;
       }
+      // 주소창에 PIN이 남아 있으면 브라우저 기록·공유·화면 캡처로 새어 나가므로 읽은 즉시 지운다
+      if (urlParams.has('pin') && window.history && window.history.replaceState) {
+        urlParams.delete('pin');
+        const qs = urlParams.toString();
+        window.history.replaceState(null, '', window.location.pathname + (qs ? '?' + qs : '') + window.location.hash);
+      }
     } catch(e) {}
 
     const gate = document.getElementById('familyAuthGate');
@@ -1187,7 +1193,7 @@ class EduApp {
     if (this.voicePersona === 'dad') {
       if (label) label.textContent = '👨 정연수 아빠 목소리';
       if (badge) badge.textContent = '🎧 정연수 아빠 목소리 구연동화';
-      this.speak("은찬아, 아빠야! 아빠가 재미있는 이야기 들려줄게!", 'ko-KR');
+      this.speak(this.personalizeForChild("은찬아, 아빠야! 아빠가 재미있는 이야기 들려줄게!"), 'ko-KR');
     } else if (this.voicePersona === 'mom') {
       if (label) label.textContent = '🌸 상냥한 엄마 목소리';
       if (badge) badge.textContent = '🎧 다정한 엄마 목소리 구연동화';
@@ -1384,10 +1390,12 @@ class EduApp {
   handleUserSpeech(userText) {
     const dadBubble = document.getElementById('dadDialogueText');
     if (dadBubble) {
-      dadBubble.innerHTML = `<strong>은찬이:</strong> "${userText}"<br><br><strong>정연수 아빠:</strong> "아빠가 멋진 이야기를 준비했단다! 아래에서 함께 출발해볼까?"`;
+      // 음성 인식 결과는 외부 입력이므로 이스케이프해서 넣는다
+      const childName = this.currentProfile === 'eunwoo' ? '은우' : '은찬이';
+      dadBubble.innerHTML = `<strong>${childName}:</strong> "${this.escapeHtml(userText)}"<br><br><strong>정연수 아빠:</strong> "아빠가 멋진 이야기를 준비했단다! 아래에서 함께 출발해볼까?"`;
     }
 
-    let reply = "은찬아 아주 멋진 말이었어! 아빠랑 같이 신나게 출발해볼까?";
+    let reply = this.personalizeForChild("은찬아 아주 멋진 말이었어! 아빠랑 같이 신나게 출발해볼까?");
     if (userText.includes("자동차") || userText.includes("차") || userText.includes("그랜저") || userText.includes("쏘나타")) {
       reply = "자동차 연구관으로 가보자! 멋진 차들이 기다리고 있어!";
       setTimeout(() => this.switchTab('cars'), 2500);
@@ -1502,7 +1510,7 @@ class EduApp {
     if (timeGreetingElem) timeGreetingElem.textContent = timeGreeting;
 
     const phrases = (window.EDU_DATA && window.EDU_DATA.dadPhrases && window.EDU_DATA.dadPhrases.length > 0) ? window.EDU_DATA.dadPhrases : ['은찬아 안녕! 오늘 아빠랑 어디로 신나는 모험을 떠나볼까?'];
-    const picked = phrases[Math.floor(Math.random() * phrases.length)];
+    const picked = this.personalizeForChild(phrases[Math.floor(Math.random() * phrases.length)]);
     const dadTextElem = document.getElementById('dadDialogueText');
     if (dadTextElem) dadTextElem.textContent = picked;
   }
@@ -1511,7 +1519,7 @@ class EduApp {
     const h = new Date().getHours();
     if (h < 11) return "상쾌한 아침이야! 오늘도 힘차게 모험을 시작해볼까?";
     if (h < 17) return "신나는 오후야! 아빠랑 재미있는 단어와 위인 이야기를 탐험해보자!";
-    return "별이 총총 뜬 저녁이야! 오늘 하루도 은찬이가 최고였단다!";
+    return this.personalizeForChild("별이 총총 뜬 저녁이야! 오늘 하루도 은찬이가 최고였단다!");
   }
 
   initFamilyPraises() {
@@ -1610,7 +1618,15 @@ class EduApp {
     }
     const nextIdx = this.praiseDeck.shift();
     this.lastPraiseIdx = nextIdx;
-    return this.familyPraiseList[nextIdx];
+    return this.personalizeForChild(this.familyPraiseList[nextIdx]);
+  }
+
+  // 은우 프로필에서는 "은찬"만 부르는 문장을 은우 호칭으로 바꾼다 (두 아이를 함께 부르는 문장은 그대로 둔다)
+  personalizeForChild(text) {
+    if (typeof text !== 'string') return text;
+    if (this.currentProfile !== 'eunwoo') return text;
+    if (!text.includes('은찬') || text.includes('은우')) return text;
+    return text.replace(/은찬아/g, '은우야').replace(/은찬이/g, '은우').replace(/은찬/g, '은우');
   }
 
   randomDadJoke() {
@@ -4791,6 +4807,8 @@ class EduApp {
     this.stampsCount = Math.min(before + count, 10);
     try { localStorage.setItem(this.getStampsStorageKey(), this.stampsCount.toString()); } catch (e) {}
     this.renderStamps();
+    // 부모 화면(서버 기준)에도 보이도록 실제로 늘어난 만큼만 서버에 보낸다
+    this.queueStampDelta(this.stampsCount - before);
 
     // 10개를 "처음 채우는 순간"에만 축하 (이후 정답마다 반복 알림 방지)
     if (before < 10 && this.stampsCount >= 10) {
@@ -4804,6 +4822,7 @@ class EduApp {
 
   resetStamps() {
     if (confirm("도장판을 초기화하고 새 도전을 시작할까요?")) {
+      this.queueStampDelta(-(this.stampsCount || 0));
       this.stampsCount = 0;
       try { localStorage.setItem(this.getStampsStorageKey(), '0'); } catch (e) {}
       this.renderStamps();
@@ -4951,6 +4970,43 @@ class EduApp {
       });
   }
 
+  // 스크린리더·키보드 사용자를 위한 접근성 보강 (아이콘만 있는 버튼 이름, 클릭 가능한 div, 모달 역할)
+  enhanceA11y() {
+    try {
+      document.querySelectorAll('button').forEach(b => {
+        if (b.getAttribute('aria-label')) return;
+        const txt = (b.textContent || '').replace(/\s+/g, '');
+        if (txt.length <= 2) {
+          b.setAttribute('aria-label', b.getAttribute('title') || (/[✕×]/.test(txt) ? '닫기' : '버튼'));
+        }
+      });
+      document.querySelectorAll('[onclick]:not(button):not(a):not(input):not(select):not(.modal-overlay)').forEach(el => {
+        if (el.hasAttribute('role')) return; // 이미 처리된 카드는 건드리지 않는다 (키 입력 중복 방지)
+        el.setAttribute('role', 'button');
+        if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '0');
+        el.addEventListener('keydown', e => {
+          if ((e.key === 'Enter' || e.key === ' ') && e.target === el) {
+            e.preventDefault();
+            el.click();
+          }
+        });
+      });
+      document.querySelectorAll('.modal-overlay').forEach(m => {
+        m.setAttribute('role', 'dialog');
+        m.setAttribute('aria-modal', 'true');
+        const heading = m.querySelector('h1, h2, h3, .modal-title');
+        if (heading && !m.getAttribute('aria-label')) m.setAttribute('aria-label', heading.textContent.trim().slice(0, 60));
+      });
+      const board = document.getElementById('badukCanvas');
+      if (board) {
+        board.setAttribute('role', 'img');
+        board.setAttribute('aria-label', '바둑·오목 판. 교차점을 눌러 돌을 놓아요.');
+      }
+    } catch (e) {
+      console.warn('a11y enhance skipped', e);
+    }
+  }
+
   escapeHtml(value) {
     return String(value == null ? '' : value)
       .replace(/&/g, '&amp;')
@@ -4993,10 +5049,8 @@ class EduApp {
       if (fillElem) fillElem.style.width = `${pct}%`;
     };
 
-    setBar('car');
-    setBar('history');
-    setBar('language');
-    setBar('dino');
+    // 화면에 있는 막대(자동차·위인·언어·세계·이야기·타자·두뇌)를 모두 채운다
+    ['car', 'history', 'language', 'world', 'story', 'typing', 'brain'].forEach(cat => setBar(cat));
 
     const diagElem = document.getElementById('aiDiagnosisText');
     const tipElem = document.getElementById('aiCoachingTipText');
@@ -5182,26 +5236,136 @@ class EduApp {
   startStickerPolling() {
     if (this.stickerPollTimer) clearInterval(this.stickerPollTimer);
 
-    this.stickerPollTimer = setInterval(() => {
-      if (this.currentProfile === 'dad' || this.currentProfile === 'mom') return;
-      // 이전 요청이 끝나기 전이거나 백그라운드 탭이면 건너뜀 (요청 중첩 방지)
-      if (document.hidden || this.isPollingStickers) return;
-      this.isPollingStickers = true;
+    this.pollFailCount = 0;
+    this.pollTick = 0;
+    this.stickerPollTimer = setInterval(() => this.pollStickers(), 3000);
+  }
 
-      const authPin = this.familyPin || localStorage.getItem('family_auth_pin') || '7979';
-      fetch(`/api/check_stickers?child=${this.currentProfile}&pin=${authPin}`)
-        .then(res => {
-          if (!res.ok) throw new Error('HTTP ' + res.status);
-          return res.json();
-        })
-        .then(stickers => {
-          if (Array.isArray(stickers) && stickers.length > 0) {
-            this.enqueueStickerCelebrations(stickers);
-          }
-        })
-        .catch(() => {})
-        .then(() => { this.isPollingStickers = false; });
-    }, 3000);
+  pollStickers() {
+    if (this.currentProfile === 'dad' || this.currentProfile === 'mom') return;
+    // 이전 요청이 끝나기 전이거나 백그라운드 탭이면 건너뜀 (요청 중첩 방지)
+    if (document.hidden || this.isPollingStickers) return;
+    // 서버가 없는 환경(GitHub Pages 등)에서는 실패가 이어지면 30초에 한 번만 확인한다
+    this.pollTick = (this.pollTick || 0) + 1;
+    if ((this.pollFailCount || 0) >= 3 && this.pollTick % 10 !== 0) return;
+    this.isPollingStickers = true;
+
+    const child = this.currentProfile;
+    this.flushPendingStamps()
+      // PIN은 주소가 아니라 헤더로 보낸다 (주소는 기록과 로그에 남는다)
+      .then(() => fetch(`/api/check_stickers?child=${encodeURIComponent(child)}`, { headers: this.getAuthHeaders() }))
+      .then(res => {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const serverStamps = parseInt(res.headers.get('X-Stamps-Count'), 10);
+        return res.json().then(stickers => ({ stickers, serverStamps }));
+      })
+      .then(({ stickers, serverStamps }) => {
+        this.pollFailCount = 0;
+        this.adoptServerStamps(child, serverStamps);
+        this.flushPendingAcks(child);
+        if (!Array.isArray(stickers)) return;
+        this.seenStickerIds = this.seenStickerIds || new Set();
+        const fresh = stickers.filter(s => s && s.id && !this.seenStickerIds.has(s.id));
+        if (fresh.length > 0) {
+          fresh.forEach(s => { this.seenStickerIds.add(s.id); s.__server = true; });
+          this.enqueueStickerCelebrations(fresh);
+        }
+      })
+      .catch(() => {
+        this.pollFailCount = (this.pollFailCount || 0) + 1;
+        // 서버에 닿지 않으면 같은 기기에서 오프라인으로 보낸 도장을 전달한다
+        this.deliverLocalStickers(child);
+      })
+      .then(() => { this.isPollingStickers = false; });
+  }
+
+  // 오프라인으로 같은 기기에 저장된 도장 전달
+  deliverLocalStickers(child) {
+    try {
+      const db = this.getLocalFamilyDb();
+      const queue = (db.unreadForChild && db.unreadForChild[child]) || [];
+      if (queue.length > 0) {
+        db.unreadForChild[child] = [];
+        this.saveLocalFamilyDb(db);
+        this.enqueueStickerCelebrations(queue);
+      }
+    } catch (e) {}
+  }
+
+  // 도장 수의 기준은 서버: 서버에 닿으면 서버 값으로 맞춘다 (아직 못 보낸 변경이 없을 때만)
+  adoptServerStamps(child, serverCount) {
+    if (!Number.isFinite(serverCount) || child !== this.currentProfile) return;
+    if (this.getPendingStamps(child) !== 0) return;
+    const n = Math.max(0, Math.min(serverCount, 10));
+    if (n !== this.stampsCount) {
+      this.stampsCount = n;
+      try { localStorage.setItem(this.getStampsStorageKey(child), String(n)); } catch (e) {}
+      this.renderStamps();
+    }
+  }
+
+  getPendingStamps(child = this.currentProfile) {
+    try { return parseInt(localStorage.getItem('stamp_pending_' + child) || '0', 10) || 0; } catch (e) { return 0; }
+  }
+
+  setPendingStamps(child, n) {
+    const clamped = Math.max(-10, Math.min(n, 10));
+    try { localStorage.setItem('stamp_pending_' + child, String(clamped)); } catch (e) {}
+  }
+
+  // 퀴즈 등으로 얻은 도장 변화를 서버에 보낸다 (실패하면 보관했다가 다음 폴링 때 다시 보낸다)
+  queueStampDelta(delta) {
+    const child = this.currentProfile;
+    if (this.isParentProfile(child) || !delta) return;
+    this.setPendingStamps(child, this.getPendingStamps(child) + delta);
+    this.flushPendingStamps();
+  }
+
+  flushPendingStamps() {
+    const child = this.currentProfile;
+    const n = this.getPendingStamps(child);
+    if (!n || this.isParentProfile(child) || this._flushingStamps) return Promise.resolve();
+    this._flushingStamps = true;
+    return fetch('/api/stamp', {
+      method: 'POST',
+      headers: this.getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ childId: child, delta: n })
+    })
+      .then(res => {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      })
+      .then(r => {
+        this.setPendingStamps(child, this.getPendingStamps(child) - n);
+        if (r && typeof r.stampsCount === 'number') this.adoptServerStamps(child, r.stampsCount);
+      })
+      .catch(() => {})
+      .then(() => { this._flushingStamps = false; });
+  }
+
+  // 팝업을 실제로 보여준 도장만 서버 큐에서 지운다 (보여주기 전에 끊기면 다시 받는다)
+  ackSticker(stk) {
+    if (!stk || !stk.__server || !stk.id) return;
+    this.pendingAcks = this.pendingAcks || [];
+    this.pendingAcks.push(stk.id);
+    this.flushPendingAcks(this.currentProfile);
+  }
+
+  flushPendingAcks(child) {
+    if (!this.pendingAcks || this.pendingAcks.length === 0 || this._flushingAcks) return;
+    const ids = this.pendingAcks.slice();
+    this._flushingAcks = true;
+    fetch('/api/ack_stickers', {
+      method: 'POST',
+      headers: this.getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ childId: child, ids })
+    })
+      .then(res => {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        this.pendingAcks = this.pendingAcks.filter(id => !ids.includes(id));
+      })
+      .catch(() => {})
+      .then(() => { this._flushingAcks = false; });
   }
 
   // 여러 도장이 한 번에 도착해도 하나씩 순서대로 보여준다
@@ -5235,9 +5399,13 @@ class EduApp {
     if (giverElem) giverElem.textContent = `${stk.giverName || '정연수 아빠'}님이 칭찬 스티커를 보냈어요!`;
     if (reasonElem) reasonElem.textContent = stk.reason || '참 잘했어요!';
 
-    this.stampsCount = Math.min((this.stampsCount || 0) + 1, 10);
-    try { localStorage.setItem(this.getStampsStorageKey(), this.stampsCount.toString()); } catch (e) {}
+    // 서버에서 온 도장은 이미 서버 도장 수에 반영되어 있고 폴링 때 그 값으로 맞춰지므로 다시 더하지 않는다
+    if (!stk.__server) {
+      this.stampsCount = Math.min((this.stampsCount || 0) + 1, 10);
+      try { localStorage.setItem(this.getStampsStorageKey(), this.stampsCount.toString()); } catch (e) {}
+    }
     this.renderStamps();
+    this.ackSticker(stk);
 
     if (countElem) countElem.textContent = `현재 도장: ${this.stampsCount} / 10`;
 
@@ -5904,9 +6072,10 @@ class EduApp {
     this.activeQrChannel = channel;
 
     const urls = {
-      cloud: 'https://dark-bar-directive-gale.trycloudflare.com/?pin=7979',
-      github: 'https://jungyeonsu0330.github.io/eunchan-family-studio/?pin=7979',
-      local: 'http://172.30.1.27:8800/?pin=7979'
+      // 주소에 PIN을 싣지 않는다. 처음 한 번 PIN을 입력하고 "이 기기 기억하기"를 체크하면 된다
+      cloud: 'https://dark-bar-directive-gale.trycloudflare.com/',
+      github: 'https://jungyeonsu0330.github.io/eunchan-family-studio/',
+      local: 'http://172.30.1.27:8800/'
     };
 
     const imgs = {
@@ -5937,9 +6106,10 @@ class EduApp {
   openInChrome() {
     this.playPop();
     const urls = {
-      cloud: 'https://dark-bar-directive-gale.trycloudflare.com/?pin=7979',
-      github: 'https://jungyeonsu0330.github.io/eunchan-family-studio/?pin=7979',
-      local: 'http://172.30.1.27:8800/?pin=7979'
+      // 주소에 PIN을 싣지 않는다. 처음 한 번 PIN을 입력하고 "이 기기 기억하기"를 체크하면 된다
+      cloud: 'https://dark-bar-directive-gale.trycloudflare.com/',
+      github: 'https://jungyeonsu0330.github.io/eunchan-family-studio/',
+      local: 'http://172.30.1.27:8800/'
     };
     const targetUrl = urls[this.activeQrChannel || 'cloud'] || urls.cloud;
 
@@ -5956,9 +6126,10 @@ class EduApp {
   copyQrUrl() {
     this.playPop();
     const urls = {
-      cloud: 'https://dark-bar-directive-gale.trycloudflare.com/?pin=7979',
-      github: 'https://jungyeonsu0330.github.io/eunchan-family-studio/?pin=7979',
-      local: 'http://172.30.1.27:8800/?pin=7979'
+      // 주소에 PIN을 싣지 않는다. 처음 한 번 PIN을 입력하고 "이 기기 기억하기"를 체크하면 된다
+      cloud: 'https://dark-bar-directive-gale.trycloudflare.com/',
+      github: 'https://jungyeonsu0330.github.io/eunchan-family-studio/',
+      local: 'http://172.30.1.27:8800/'
     };
     const targetUrl = urls[this.activeQrChannel || 'cloud'] || urls.cloud;
     if (navigator.clipboard) {
@@ -6299,6 +6470,7 @@ function initEduApp() {
   if (!window.app) {
     try {
       window.app = new EduApp();
+      window.app.enhanceA11y();
     } catch (err) {
       console.error("EduApp init error:", err);
     }

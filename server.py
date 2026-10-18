@@ -12,6 +12,8 @@ import urllib.parse
 import webbrowser
 import socket
 import threading
+import time
+import hmac
 from datetime import datetime
 
 PORT = 8800
@@ -34,6 +36,11 @@ def load_db():
 # 여러 기기가 동시에 요청해도 읽기-수정-쓰기가 서로 덮어쓰지 않도록 직렬화한다
 DB_LOCK = threading.RLock()
 
+# PIN 대입 방지: 같은 접속자가 5분 안에 20번 틀리면 잠시 차단
+FAILED_AUTH = {}
+AUTH_WINDOW_SEC = 300
+AUTH_MAX_FAILS = 20
+
 def save_db(data):
     os.makedirs(DATA_DIR, exist_ok=True)
     tmp_path = DB_FILE + ".tmp"
@@ -50,7 +57,7 @@ def compute_analytics(db, child_id):
     activities = [a for a in db.get("activities", []) if a.get("childId") == child_id]
     total_acts = len(activities)
     
-    cat_counts = {"car": 0, "history": 0, "language": 0, "dino": 0, "other": 0}
+    cat_counts = {"car": 0, "history": 0, "language": 0, "world": 0, "story": 0, "typing": 0, "brain": 0, "dino": 0, "other": 0}
     for a in activities:
         cat = a.get("category", "other")
         if cat in cat_counts:
@@ -73,6 +80,10 @@ def compute_analytics(db, child_id):
         "car": f"{child_name}는 기계의 발전사와 자동차 디자인, 연혁에 남다른 탐구열과 집중력을 보이고 있습니다. 원인과 결과를 파악하는 논리적 사고력이 매우 뛰어납니다!",
         "history": f"{child_name}는 위인들의 용기와 지혜로운 일화에 깊이 몰입하고 있습니다. 이야기의 교훈을 흡수하는 공감 능력과 정의감이 쑥쑥 자라나고 있습니다!",
         "language": f"{child_name}는 4개국어 말하기와 문장 발음에 큰 흥미를 보이며 씩씩하게 소리 내어 연습하고 있습니다. 글로벌 소통 감각이 탁월합니다!",
+        "world": f"{child_name}는 세계 여러 나라의 국기와 문화에 호기심이 많고 새로운 곳을 탐험하는 것을 즐깁니다. 넓은 시야와 기억력이 돋보입니다!",
+        "story": f"{child_name}는 이야기 속 교훈을 곱씹으며 생각을 키우고 있습니다. 공감 능력과 이해력이 쑥쑥 자라고 있습니다!",
+        "typing": f"{child_name}는 한글 타자와 편지 쓰기에 집중하며 표현력을 키우고 있습니다. 손끝의 정확성과 어휘력이 좋아지고 있습니다!",
+        "brain": f"{child_name}는 미로, 틀린 그림 찾기, 바둑과 오목처럼 생각하는 놀이에 집중하고 있습니다. 문제 해결력과 집중력이 돋보입니다!",
         "dino": f"{child_name}는 신비한 공룡과 고대 생태계 탐험에 무한한 상상력과 호기심을 발휘하고 있습니다. 자연과학적 관찰력이 우수합니다!",
         "other": f"{child_name}는 다양한 분야를 골고루 탐색하며 균형 잡힌 호기심을 키워가고 있습니다!"
     }
@@ -81,6 +92,10 @@ def compute_analytics(db, child_id):
         "car": "💡 아빠 팁: 길을 건널 때 지나가는 자동차의 세대나 특징을 함께 이야기해보세요! 아이의 눈빛이 반짝거릴 거예요.",
         "history": "💡 엄마 팁: 오늘 배운 위인(이순신, 세종대왕 등)의 명언을 식사 자리에서 가볍게 칭찬과 함께 나눠보세요.",
         "language": "💡 아빠 팁: 아이가 배운 일상 인사말(Good morning, 早上好)을 아침에 자연스럽게 건네주세요.",
+        "world": "💡 아빠 팁: 오늘 배운 나라를 세계지도에서 함께 찾아보고, 그 나라의 음식 이야기를 나눠 보세요.",
+        "story": "💡 엄마 팁: 이야기의 교훈을 '너라면 어떻게 했을까?'라고 물어 보면 생각이 한 뼘 더 자랍니다.",
+        "typing": "💡 아빠 팁: 아이가 보낸 타자기 편지에 짧은 답장을 써서 보여 주면 글쓰기가 더 즐거워집니다.",
+        "brain": "💡 부모 팁: 바둑이나 오목을 한 판 같이 두며 '왜 거기에 뒀어?'라고 물어 보세요. 생각을 말로 풀어내는 연습이 됩니다.",
         "dino": "💡 엄마 팁: 주말에 공룡 화석이나 자연사 박물관 책을 함께 열어보며 호기심을 북돋워 주세요.",
         "other": "💡 부모 팁: 아이가 무엇을 눌러보든 '참 잘했어!'라는 칭찬 도장 한 방으로 큰 자신감을 선물해주세요."
     }
@@ -102,22 +117,42 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
         self.send_header('Cache-Control', 'no-cache, no-store, must-revalidate')
         self.send_header('Pragma', 'no-cache')
         self.send_header('Expires', '0')
-        self.send_header('Access-Control-Allow-Origin', '*')
-        self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
-        self.send_header('Access-Control-Allow-Headers', 'Content-Type')
+        # 앱과 API는 같은 출처에서만 쓰므로 CORS를 열지 않는다 (다른 사이트가 API를 호출하지 못하게 함)
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('Referrer-Policy', 'no-referrer')
         super().end_headers()
 
+    def _send_json(self, obj, status=200):
+        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def client_key(self):
+        return (self.headers.get("CF-Connecting-IP") or self.headers.get("X-Forwarded-For")
+                or (self.client_address[0] if self.client_address else "")).split(",")[0].strip()
+
     def is_authorized(self, query):
+        # PIN은 헤더/쿠키로만 받는다. 주소(쿼리스트링)로 받으면 기록·로그에 남기 때문이다.
+        key = self.client_key()
+        now = time.time()
+        with DB_LOCK:
+            recent = [t for t in FAILED_AUTH.get(key, []) if now - t < AUTH_WINDOW_SEC]
+            FAILED_AUTH[key] = recent
+            if len(recent) >= AUTH_MAX_FAILS:
+                return False
+
         auth_header = self.headers.get("X-Family-Auth", "").strip()
-        auth_query = query.get("auth", [""])[0].strip()
-        pin_query = query.get("pin", [""])[0].strip()
         cookie = self.headers.get("Cookie", "")
         auth_cookie = ""
         if "family_auth=" in cookie:
             auth_cookie = cookie.split("family_auth=")[1].split(";")[0].strip()
 
         valid_pins = {FAMILY_PIN, "0330", "7979"}
-        if auth_header in valid_pins or auth_query in valid_pins or pin_query in valid_pins or auth_cookie in valid_pins:
+        supplied = [auth_header, auth_cookie]
+        if any(s and any(hmac.compare_digest(s, p) for p in valid_pins) for s in supplied):
             return True
         # Localhost client is always authorized -- 단, 터널(Cloudflare 등)을 거친 요청은 제외.
         # 터널은 같은 PC에서 접속하므로 IP가 127.0.0.1로 보여서, 이 예외가 외부 접속자에게도 PIN 없이 열려 버린다.
@@ -125,6 +160,9 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
         client_ip = self.client_address[0] if self.client_address else ""
         if not via_proxy and client_ip in ("127.0.0.1", "localhost", "::1"):
             return True
+        # 인증에 실패한 시도를 기록해서 PIN 대입 공격을 늦춘다
+        with DB_LOCK:
+            FAILED_AUTH.setdefault(key, []).append(now)
         return False
 
     def do_OPTIONS(self):
@@ -148,7 +186,7 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
         if path == "/api/verify_pin":
             pin = query.get("pin", [""])[0]
             is_valid = (pin == FAMILY_PIN)
-            res = {"valid": is_valid, "pin": FAMILY_PIN if is_valid else None}
+            res = {"valid": is_valid}  # 정답 PIN을 응답에 실어 보내지 않는다
             body = json.dumps(res, ensure_ascii=False).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -191,17 +229,16 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
         if path == "/api/check_stickers":
             child = query.get("child", ["eunchan"])[0]
             db = load_db()
+            # 읽기만 한다. 아이 화면이 팝업을 띄운 뒤 /api/ack_stickers 로 확인해야 큐에서 지워진다
+            # (응답이 중간에 끊겨도 도장 알림이 사라지지 않게 하기 위함)
             unread = db.get("unreadForChild", {}).get(child, [])
-            
-            if unread:
-                # Clear unread after delivering
-                db["unreadForChild"][child] = []
-                save_db(db)
+            stamps = db.get("profiles", {}).get(child, {}).get("stampsCount", 0)
 
             body = json.dumps(unread, ensure_ascii=False).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
+            self.send_header("X-Stamps-Count", str(stamps))
             self.end_headers()
             self.wfile.write(body)
             return
@@ -228,7 +265,7 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
         if path == "/api/verify_pin":
             pin = req_data.get("pin", "").strip()
             is_valid = (pin == FAMILY_PIN)
-            res = {"valid": is_valid, "pin": FAMILY_PIN if is_valid else None}
+            res = {"valid": is_valid}  # 정답 PIN을 응답에 실어 보내지 않는다
             res_body = json.dumps(res, ensure_ascii=False).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -329,6 +366,33 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
             self.send_header("Content-Length", str(len(res_body)))
             self.end_headers()
             self.wfile.write(res_body)
+            return
+
+        # 2-1. API: 아이 화면이 도장 팝업을 보여준 뒤 읽음 처리
+        if path == "/api/ack_stickers":
+            db = load_db()
+            child_id = req_data.get("childId", "eunchan")
+            ids = set(req_data.get("ids", []) or [])
+            queue = db.setdefault("unreadForChild", {}).get(child_id, [])
+            db["unreadForChild"][child_id] = [s for s in queue if s.get("id") not in ids]
+            save_db(db)
+            self._send_json({"success": True, "remaining": len(db["unreadForChild"][child_id])})
+            return
+
+        # 2-2. API: 퀴즈 등 아이 활동으로 얻은 도장을 서버 도장 수에 반영
+        if path == "/api/stamp":
+            db = load_db()
+            child_id = req_data.get("childId", "eunchan")
+            try:
+                delta = int(req_data.get("delta", 1))
+            except (TypeError, ValueError):
+                delta = 0
+            delta = max(-10, min(delta, 10))
+            profile = db.setdefault("profiles", {}).setdefault(child_id, {})
+            max_stamps = profile.get("maxStamps", 10)
+            profile["stampsCount"] = max(0, min(profile.get("stampsCount", 0) + delta, max_stamps))
+            save_db(db)
+            self._send_json({"success": True, "stampsCount": profile["stampsCount"]})
             return
 
         # 3. API: 도장판 초기화

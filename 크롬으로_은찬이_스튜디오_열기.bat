@@ -19,7 +19,7 @@ if %ERRORLEVEL% NEQ 0 (
 
 :: 2. 구글 크롬으로 직통 연결
 echo [2/2] 구글 크롬(Google Chrome) 브라우저를 엽니다...
-set "TARGET_URL=http://localhost:8800/?pin=7979"
+set "TARGET_URL=http://localhost:8800/"
 
 if exist "C:\Program Files\Google\Chrome\Application\chrome.exe" (
     start "" "C:\Program Files\Google\Chrome\Application\chrome.exe" "%TARGET_URL%"
