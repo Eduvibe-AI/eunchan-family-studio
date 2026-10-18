@@ -31,11 +31,18 @@ def load_db():
         print(f"Error loading DB: {e}")
         return {"profiles": {}, "stickers": [], "activities": [], "unreadForChild": {"eunchan": [], "eunwoo": []}}
 
+# 여러 기기가 동시에 요청해도 읽기-수정-쓰기가 서로 덮어쓰지 않도록 직렬화한다
+DB_LOCK = threading.RLock()
+
 def save_db(data):
     os.makedirs(DATA_DIR, exist_ok=True)
+    tmp_path = DB_FILE + ".tmp"
     try:
-        with open(DB_FILE, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
+        # 임시 파일에 먼저 쓰고 교체해서, 쓰는 도중 꺼져도 DB 파일이 깨지지 않게 한다
+        with DB_LOCK:
+            with open(tmp_path, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, indent=2)
+            os.replace(tmp_path, DB_FILE)
     except Exception as e:
         print(f"Error saving DB: {e}")
 
@@ -112,9 +119,11 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
         valid_pins = {FAMILY_PIN, "0330", "7979"}
         if auth_header in valid_pins or auth_query in valid_pins or pin_query in valid_pins or auth_cookie in valid_pins:
             return True
-        # Localhost client is always authorized
+        # Localhost client is always authorized -- 단, 터널(Cloudflare 등)을 거친 요청은 제외.
+        # 터널은 같은 PC에서 접속하므로 IP가 127.0.0.1로 보여서, 이 예외가 외부 접속자에게도 PIN 없이 열려 버린다.
+        via_proxy = any(self.headers.get(h) for h in ("CF-Connecting-IP", "X-Forwarded-For", "X-Real-IP", "Forwarded"))
         client_ip = self.client_address[0] if self.client_address else ""
-        if client_ip in ("127.0.0.1", "localhost", "::1"):
+        if not via_proxy and client_ip in ("127.0.0.1", "localhost", "::1"):
             return True
         return False
 
@@ -123,6 +132,14 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
+        # 정적 파일 전송(큰 파일, 느린 회선)이 API를 막지 않도록 /api 요청만 잠근다
+        if self.path.startswith("/api/"):
+            with DB_LOCK:
+                self._handle_get()
+        else:
+            self._handle_get()
+
+    def _handle_get(self):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         query = urllib.parse.parse_qs(parsed.query)
@@ -192,6 +209,10 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self):
+        with DB_LOCK:
+            self._handle_post()
+
+    def _handle_post(self):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         

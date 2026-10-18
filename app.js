@@ -476,6 +476,8 @@ class EduApp {
           return !!(m && m.classList.contains('active'));
         };
         // 가장 위에 있는 모달부터 하나씩 닫는다
+        const rules = document.getElementById('badukRulesModal');
+        if (rules && rules.style.display === 'flex') return this.closeBadukRulesModal();
         if (isOpen('photoLightboxModal')) return this.closePhotoLightbox();
         if (isOpen('carDetailModal')) return this.closeCarModal();
         if (isOpen('countryQuizModal')) return this.closeCountryQuiz();
@@ -4971,6 +4973,18 @@ class EduApp {
     const analytics = (this.familyDb.analytics && this.familyDb.analytics[childId]) || {};
     const catPct = analytics.categoryPercentages || {};
 
+    // 서버 분석이 없을 때(오프라인) 가짜 기본 비율(35/30/25/10)을 보여주지 않고, 기록된 활동에서 직접 계산한다
+    if (Object.keys(catPct).length === 0) {
+      const own = (this.familyDb.activities || []).filter(a => a.childId === childId);
+      own.forEach(a => {
+        const c = a.category || 'other';
+        catPct[c] = (catPct[c] || 0) + 1;
+      });
+      Object.keys(catPct).forEach(c => {
+        catPct[c] = own.length ? Math.round((catPct[c] / own.length) * 1000) / 10 : 0;
+      });
+    }
+
     const setBar = (cat, defaultVal = 0) => {
       const pct = catPct[cat] !== undefined ? catPct[cat] : defaultVal;
       const textElem = document.getElementById(`barPct_${cat}`);
@@ -4979,10 +4993,10 @@ class EduApp {
       if (fillElem) fillElem.style.width = `${pct}%`;
     };
 
-    setBar('car', 35);
-    setBar('history', 30);
-    setBar('language', 25);
-    setBar('dino', 10);
+    setBar('car');
+    setBar('history');
+    setBar('language');
+    setBar('dino');
 
     const diagElem = document.getElementById('aiDiagnosisText');
     const tipElem = document.getElementById('aiCoachingTipText');

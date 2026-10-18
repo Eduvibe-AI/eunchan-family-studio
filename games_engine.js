@@ -221,7 +221,26 @@
     this.resetBadukGame();
   };
 
+  // AI 착수 예약/취소: 새 대국, 무르기 등으로 판이 바뀌었을 때 예전 타이머가 새 판에 돌을 놓지 못하게 한다
+  EduApp.prototype.cancelBadukAi = function() {
+    if (this.badukAiTimer) {
+      clearTimeout(this.badukAiTimer);
+      this.badukAiTimer = null;
+    }
+    this.isBadukAiThinking = false;
+  };
+
+  EduApp.prototype.scheduleBadukAi = function(delay) {
+    this.cancelBadukAi();
+    this.isBadukAiThinking = true;
+    this.badukAiTimer = setTimeout(() => {
+      this.badukAiTimer = null;
+      this.triggerBadukAiMove();
+    }, delay);
+  };
+
   EduApp.prototype.resetBadukGame = function() {
+    this.cancelBadukAi();
     const size = this.badukBoardSize;
     this.badukBoard = Array.from({ length: size }, () => Array(size).fill(0));
     this.badukTurn = 1; // 1: 흑돌 (선공), 2: 백돌 (후공)
@@ -241,13 +260,9 @@
     // 만약 PvE 모드이고 은찬이가 백돌을 골라 AI가 흑돌(선공)인 경우 AI 첫 수 바로 시작!
     const humanStone = (this.badukPlayerColor === 'white') ? 2 : 1;
     if (this.badukOpponent === 'pve' && this.badukTurn !== humanStone) {
-      this.isBadukAiThinking = true;
       const statusText = document.getElementById('badukTurnStatusText');
       if (statusText) statusText.textContent = '⚫ 흑돌(AI 친구)의 선공 차례예요! AI가 첫 수를 생각하고 있어요...';
-
-      setTimeout(() => {
-        this.triggerBadukAiMove();
-      }, 600);
+      this.scheduleBadukAi(600);
     }
   };
 
@@ -453,16 +468,12 @@
     const humanStone = (this.badukPlayerColor === 'white') ? 2 : 1;
     const aiStone = 3 - humanStone;
     if (!this.badukIsGameOver && this.badukOpponent === 'pve' && this.badukTurn === aiStone) {
-      this.isBadukAiThinking = true;
       const statusText = document.getElementById('badukTurnStatusText');
       if (statusText) {
         const aiStoneName = (aiStone === 1) ? '⚫ 흑돌' : '⚪ 백돌';
         statusText.textContent = `🤖 똑똑한 AI(${aiStoneName})가 다음 착수점을 생각 중이에요...`;
       }
-
-      setTimeout(() => {
-        this.triggerBadukAiMove();
-      }, 500);
+      this.scheduleBadukAi(500);
     }
 
     return true;
@@ -589,17 +600,34 @@
     const statusText = document.getElementById('badukTurnStatusText');
     if (statusText) statusText.textContent = msg;
 
+    const who = this.getChildLabel();
     if (isHumanWinner) {
-      this.speak('와아! 은찬이가 멋진 지혜로 대국에서 승리했어요! 아빠가 너무너무 자랑스러워!', 'ko-KR');
+      this.speak(`와아! ${who}가 멋진 지혜로 대국에서 승리했어요! 아빠가 너무너무 자랑스러워!`, 'ko-KR');
     }
+
+    // 부모 타임라인에 대국 결과 기록 (이 탭은 지금까지 기록이 없었음)
+    const gameName = (this.badukGameType === 'omok') ? '오목' : '바둑';
+    this.logChildActivity(
+      'baduk',
+      isHumanWinner ? '🏆' : '⚫',
+      isHumanWinner ? `${gameName} 대국 승리!` : `${gameName} 대국 도전 완료`,
+      `${gameName} ${this.badukBoardSize}x${this.badukBoardSize} · ${reason} · ${this.badukOpponent === 'pve' ? 'AI 친구와 대국' : '아빠와 대국'}`,
+      'brain',
+      180
+    );
+  };
+
+  // 현재 프로필에 맞는 아이 호칭 (은우가 하는 화면에서 "은찬이"로 불리지 않도록)
+  EduApp.prototype.getChildLabel = function() {
+    return this.currentProfile === 'eunwoo' ? '은우' : '은찬이';
   };
 
   // --------------------------------------------------------------------------
   // AI 착수 엔진 (오목 & 바둑)
   // --------------------------------------------------------------------------
   EduApp.prototype.triggerBadukAiMove = function() {
-    if (this.badukIsGameOver) return;
     this.isBadukAiThinking = false;
+    if (this.badukIsGameOver) return;
 
     const humanStone = (this.badukPlayerColor === 'white') ? 2 : 1;
     const aiStone = 3 - humanStone;
@@ -948,58 +976,73 @@
   };
 
   EduApp.prototype.undoBadukMove = function() {
-    if (this.badukMoveHistory.length === 0 || this.badukIsGameOver || this.isBadukAiThinking) return;
+    // 눌렀는데 아무 반응이 없으면 고장난 것처럼 보이므로, 막힌 이유를 항상 알려준다
+    if (this.isBadukAiThinking) {
+      this.showToast('🤖 AI가 생각 중이에요. 잠깐만 기다렸다가 눌러 주세요!');
+      return;
+    }
+    if (!this.badukMoveHistory || this.badukMoveHistory.length === 0) {
+      this.showToast('↩️ 아직 물릴 수가 없어요. 먼저 돌을 놓아 보세요!');
+      return;
+    }
     this.playPop();
+    this.cancelBadukAi();
 
     const humanStone = (this.badukPlayerColor === 'white') ? 2 : 1;
-    let undoCount = 1;
-    if (this.badukOpponent === 'pve') {
-      // PvE 모드: 플레이어 턴으로 돌아올 때까지 무르기 (기본 2수, 착수 수가 1수면 1수)
-      if (this.badukTurn === humanStone && this.badukMoveHistory.length >= 2) {
-        undoCount = 2;
-      } else {
-        undoCount = 1;
-      }
-    }
+    const pve = (this.badukOpponent === 'pve');
 
-    for (let i = 0; i < undoCount; i++) {
-      if (this.badukMoveHistory.length === 0) break;
+    // PvE: 내 차례로 돌아올 때까지 물린다 (AI가 이긴 직후에도 내 마지막 수까지 되돌림)
+    // PvP: 한 수만 물린다
+    do {
       const last = this.badukMoveHistory.pop();
-      this.badukBoard[last.y][last.x] = 0;
-
-      // 잡혔던 돌들 복구
-      if (last.captures && last.captures.length > 0) {
-        const oppColor = 3 - last.player;
-        last.captures.forEach(c => {
-          this.badukBoard[c.y][c.x] = oppColor;
-        });
-        if (last.player === 1) {
-          this.badukBlackCaptures -= last.captures.length;
-        } else {
-          this.badukWhiteCaptures -= last.captures.length;
+      if (!last.pass) {
+        this.badukBoard[last.y][last.x] = 0;
+        // 잡혔던 돌들 복구
+        if (last.captures && last.captures.length > 0) {
+          const oppColor = 3 - last.player;
+          last.captures.forEach(c => {
+            this.badukBoard[c.y][c.x] = oppColor;
+          });
+          if (last.player === 1) {
+            this.badukBlackCaptures -= last.captures.length;
+          } else {
+            this.badukWhiteCaptures -= last.captures.length;
+          }
         }
       }
       this.badukTurn = last.player;
-    }
+    } while (pve && this.badukTurn !== humanStone && this.badukMoveHistory.length > 0);
 
-    this.badukLastMove = this.badukMoveHistory.length > 0 ? this.badukMoveHistory[this.badukMoveHistory.length - 1] : null;
+    // 게임이 끝난 뒤에도 무를 수 있다 (졌을 때 다시 도전)
+    this.badukIsGameOver = false;
+    let lastStone = null;
+    for (let i = this.badukMoveHistory.length - 1; i >= 0; i--) {
+      if (!this.badukMoveHistory[i].pass) { lastStone = this.badukMoveHistory[i]; break; }
+    }
+    this.badukLastMove = lastStone;
     this.badukWinningLine = null;
     this.badukHintCoord = null;
     this.badukHoverCoord = null;
-    this.isBadukAiThinking = false;
 
     this.drawBadukBoard();
     this.updateBadukHUD();
+    this.showToast('↩️ 한 수 물렀어요! 다시 두어 보세요.');
 
-    // 만약 은찬이가 백돌인데 수를 다 물러서 첫 수(AI 흑돌 턴)가 된 경우 AI 다시 착수
-    if (this.badukOpponent === 'pve' && this.badukTurn !== humanStone && !this.badukIsGameOver) {
-      this.isBadukAiThinking = true;
-      setTimeout(() => this.triggerBadukAiMove(), 500);
+    // 수를 다 물려서 AI가 먼저 둘 차례(은찬이가 백돌)가 되면 AI가 다시 착수
+    if (pve && this.badukTurn !== humanStone) {
+      this.scheduleBadukAi(500);
     }
   };
 
   EduApp.prototype.showBadukHint = function() {
-    if (this.badukIsGameOver || this.isBadukAiThinking) return;
+    if (this.badukIsGameOver) {
+      this.showToast('💡 대국이 끝났어요. 새 대국을 시작하거나 한 수 무르기를 눌러 보세요!');
+      return;
+    }
+    if (this.isBadukAiThinking) {
+      this.showToast('🤖 AI가 생각 중이에요. 잠깐만 기다렸다가 눌러 주세요!');
+      return;
+    }
     this.playPop();
 
     let hint = null;
@@ -1016,12 +1059,16 @@
       if (statusText) {
         statusText.textContent = `💡 아빠 AI 팁: 반짝이는 별표 위치(${hint.x + 1}, ${hint.y + 1})를 눈여겨보세요!`;
       }
+    } else {
+      this.showToast('💡 지금은 추천할 자리를 찾지 못했어요. 한 수 쉬어 볼까요?');
     }
   };
 
   EduApp.prototype.passBadukMove = function() {
     if (this.badukIsGameOver || this.isBadukAiThinking) return;
     this.playPop();
+    // 쉼도 수순에 기록해야 무르기가 순서를 잃지 않는다
+    this.badukMoveHistory.push({ pass: true, player: this.badukTurn });
     this.badukTurn = 3 - this.badukTurn;
     const statusText = document.getElementById('badukTurnStatusText');
     if (statusText) statusText.textContent = '🏳️ 한 수를 쉬었습니다. 상대방 차례예요!';
@@ -1030,7 +1077,7 @@
 
     const humanStone = (this.badukPlayerColor === 'white') ? 2 : 1;
     if (this.badukOpponent === 'pve' && this.badukTurn !== humanStone) {
-      setTimeout(() => this.triggerBadukAiMove(), 500);
+      this.scheduleBadukAi(500);
     }
   };
 
@@ -1593,7 +1640,8 @@
     }
     if (overlay) overlay.style.display = 'flex';
 
-    this.speak('와아! 은찬이가 신나는 미로를 완벽하게 탈출해서 아빠를 만났어요! 만세!', 'ko-KR');
+    this.speak(`와아! ${this.getChildLabel()}가 신나는 미로를 완벽하게 탈출해서 아빠를 만났어요! 만세!`, 'ko-KR');
+    this.logChildActivity('maze', '🧩', '미로 탈출 성공!', `별 ${this.mazeCollectedStars || 0}개를 모으고 미로를 탈출했어요`, 'brain', 120);
   };
 
   EduApp.prototype.nextMazeLevel = function() {
@@ -2071,7 +2119,8 @@
               this.triggerConfetti();
               const overlay = document.getElementById('spotWinOverlay');
               if (overlay) overlay.style.display = 'flex';
-              this.speak('우와! 5개의 다른 점을 모두 찾았어요! 은찬이의 눈썰미는 명탐정 홈즈 같아요!', 'ko-KR');
+              this.speak(`우와! 다른 점을 모두 찾았어요! ${this.getChildLabel()}의 눈썰미는 명탐정 홈즈 같아요!`, 'ko-KR');
+              this.logChildActivity('spot', '🔍', '다른 그림 찾기 성공!', `${this.spotStageIdx + 1}단계의 다른 점을 모두 찾았어요`, 'brain', 90);
             }, 300);
           }
         }
@@ -2790,7 +2839,8 @@
           this.triggerConfetti();
           const overlay = document.getElementById('whereWinOverlay');
           if (overlay) overlay.style.display = 'flex';
-          this.speak('대단해요 은찬아! 모든 숨은 친구와 보물을 하나도 빠짐없이 찾아냈어요! 은찬이는 최고의 명탐정!', 'ko-KR');
+          this.speak(`대단해요 ${this.getChildLabel()}! 모든 숨은 친구와 보물을 하나도 빠짐없이 찾아냈어요! 최고의 명탐정!`, 'ko-KR');
+          this.logChildActivity('where', '🧭', '숨은 그림 찾기 성공!', `${this.whereSceneIdx + 1}번째 장면의 친구와 보물을 모두 찾았어요`, 'brain', 90);
         }, 400);
       }
     } else {
