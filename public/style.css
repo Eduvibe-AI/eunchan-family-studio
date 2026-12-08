@@ -10943,3 +10943,154 @@ button:focus-visible, [role="button"]:focus-visible, [onclick]:focus-visible, a:
   body.hc-printing-calc #hcCalcSheet, body.hc-printing-calc #hcCalcSheet * { visibility: visible !important; }
   body.hc-printing-calc #hcCalcSheet { position: absolute !important; left: 0; top: 0; width: 100%; border: none; }
 }
+
+/* ==========================================================================
+   🔍 찾아라 탐정단 (find_games.js)
+   ========================================================================== */
+.fd-hero {
+  display: flex; justify-content: space-between; align-items: center; gap: 18px;
+  padding: 26px 28px; border-radius: var(--radius-lg);
+  background: linear-gradient(135deg, #e0f2fe 0%, #ede9fe 55%, #fef9c3 100%);
+  border: 1.5px solid #bae6fd; box-shadow: var(--shadow-sm); margin-bottom: 18px;
+}
+.fd-hero h2 { font-size: 24px; font-weight: 900; color: #0f172a; margin: 8px 0; }
+.fd-hero p { font-size: 14.5px; color: #475569; line-height: 1.65; margin: 0; }
+.fd-hero-tag {
+  display: inline-block; font-size: 12.5px; font-weight: 800; color: #0369a1;
+  background: #fff; border: 1px solid #bae6fd; border-radius: 999px; padding: 5px 12px;
+}
+.fd-hero-icon { font-size: 64px; opacity: 0.85; }
+.fd-subnav { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.fd-subnav-btn {
+  border: 1.5px solid #e2e8f0; background: #fff; color: #334155; font-weight: 800;
+  font-size: 14px; padding: 10px 16px; border-radius: 999px; cursor: pointer;
+}
+.fd-subnav-btn.active { background: #0369a1; border-color: #0369a1; color: #fff; }
+.fd-root { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.fd-empty { color: #64748b; padding: 20px; text-align: center; }
+
+.fd-controls {
+  display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center;
+  background: #fff; border: 1.5px solid #e2e8f0; border-radius: var(--radius-lg); padding: 12px 16px;
+}
+.fd-ctrl-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.fd-ctrl-label { font-size: 12.5px; font-weight: 800; color: #64748b; margin-right: 2px; }
+.fd-pill {
+  border: 1.5px solid #e2e8f0; background: #f8fafc; color: #334155; border-radius: 999px;
+  padding: 6px 12px; font-size: 13.5px; font-weight: 800; cursor: pointer;
+}
+.fd-pill.active { background: #0ea5e9; border-color: #0ea5e9; color: #fff; }
+.fd-select { border: 1.5px solid #e2e8f0; border-radius: 10px; padding: 6px 10px; font-size: 13.5px; font-weight: 700; background: #fff; }
+
+.fd-board {
+  background: #fff; border: 1.5px solid #e2e8f0; border-radius: var(--radius-lg);
+  padding: 16px; display: flex; flex-direction: column; gap: 14px; min-width: 0; position: relative;
+}
+.fd-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; justify-content: space-between; }
+.fd-status-left { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.fd-chip {
+  background: #f1f5f9; border-radius: 999px; padding: 6px 12px; font-size: 13.5px;
+  font-weight: 800; color: #0f172a; font-variant-numeric: tabular-nums;
+}
+.fd-chip.blue { background: #e0f2fe; color: #0369a1; }
+.fd-chip.green { background: #dcfce7; color: #15803d; }
+.fd-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.fd-btn {
+  border: none; border-radius: 12px; padding: 8px 14px; font-size: 13.5px; font-weight: 800;
+  cursor: pointer; background: #f1f5f9; color: #0f172a;
+}
+.fd-btn.primary { background: #0369a1; color: #fff; }
+.fd-btn.hint { background: #fef3c7; color: #92400e; }
+.fd-btn:disabled { opacity: 0.45; cursor: default; }
+.fd-guide { font-size: 13.5px; color: #475569; margin: 0; line-height: 1.6; }
+
+/* 숨은 낱말 */
+.fd-word-wrap { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; justify-content: center; }
+.fd-grid {
+  display: grid; gap: 4px; touch-action: none; user-select: none; -webkit-user-select: none;
+  width: min(100%, 460px); flex: 0 1 460px;
+}
+.fd-cell {
+  aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center;
+  background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 10px;
+  font-weight: 900; color: #1e293b; cursor: pointer; transition: transform .08s;
+  font-size: clamp(14px, 4.2vw, 26px);
+}
+.fd-grid.size-lg .fd-cell { font-size: clamp(12px, 3.4vw, 21px); border-radius: 8px; }
+.fd-cell.sel { background: #fde68a; border-color: #f59e0b; transform: scale(1.05); }
+.fd-cell.start { outline: 3px solid #f59e0b; }
+.fd-cell.found { color: #fff; border-color: transparent; }
+.fd-cell.hint { animation: fdPulse 0.9s ease-in-out 3; }
+.fd-cell.bad { animation: fdShake 0.35s; }
+.fd-wordlist { display: flex; flex-direction: column; gap: 6px; min-width: 170px; flex: 1 1 170px; max-width: 260px; }
+.fd-word {
+  display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 12px;
+  background: #f8fafc; border: 1.5px solid #e2e8f0; font-size: 16px; font-weight: 800; color: #0f172a;
+}
+.fd-word .em { font-size: 22px; }
+.fd-word.done { text-decoration: line-through; color: #94a3b8; background: #f0fdf4; border-color: #bbf7d0; }
+
+/* 숨은 그림 · 다른 그림 */
+.fd-scene { width: 100%; max-width: 720px; margin: 0 auto; display: block; border-radius: 16px; border: 1.5px solid #e2e8f0; cursor: crosshair; touch-action: manipulation; user-select: none; }
+.fd-scene text { font-family: "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif; }
+.fd-targets { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.fd-target {
+  display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px;
+  background: #f8fafc; border: 1.5px solid #e2e8f0; font-weight: 800; font-size: 14.5px;
+}
+.fd-target .em { font-size: 22px; }
+.fd-target.done { background: #dcfce7; border-color: #86efac; color: #15803d; }
+.fd-target.done .em { filter: grayscale(0.2); }
+.fd-diff-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.fd-diff-wrap .fd-scene { max-width: none; }
+.fd-panel-label { text-align: center; font-size: 13px; font-weight: 800; color: #64748b; margin-bottom: 4px; }
+.fd-ring { fill: none; stroke: #ef4444; stroke-width: 3.5; }
+.fd-ring.hintring { stroke: #f59e0b; stroke-dasharray: 6 5; animation: fdBlink 0.6s linear 5; }
+.fd-miss { fill: #ef4444; font-weight: 900; font-family: sans-serif !important; }
+
+/* 숫자 순서 */
+.fd-num-grid { display: grid; gap: 8px; width: min(100%, 440px); margin: 0 auto; touch-action: manipulation; user-select: none; }
+.fd-num {
+  aspect-ratio: 1 / 1; border: none; border-radius: 14px; font-weight: 900; color: #0f172a;
+  cursor: pointer; font-size: clamp(18px, 6vw, 34px); box-shadow: 0 2px 0 rgba(15,23,42,.08);
+}
+.fd-num.done { background: #e2e8f0 !important; color: #94a3b8; box-shadow: none; }
+.fd-num.bad { animation: fdShake 0.35s; }
+.fd-num.hint { animation: fdPulse 0.9s ease-in-out 3; }
+.fd-next { font-size: 18px; font-weight: 900; text-align: center; color: #0369a1; }
+
+/* 완료 */
+.fd-done {
+  border-radius: var(--radius-lg); padding: 18px; text-align: center;
+  background: linear-gradient(135deg, #fef9c3, #dcfce7); border: 1.5px solid #86efac;
+}
+.fd-done h3 { margin: 0 0 6px; font-size: 22px; font-weight: 900; color: #0f172a; }
+.fd-done p { margin: 0 0 12px; color: #334155; font-weight: 700; }
+.fd-stars { font-size: 30px; letter-spacing: 4px; margin-bottom: 6px; }
+.fd-record { font-size: 13px; color: #64748b; font-weight: 700; }
+
+@keyframes fdPulse { 0%,100% { transform: scale(1); box-shadow: none; } 50% { transform: scale(1.12); box-shadow: 0 0 0 4px #fbbf24; } }
+@keyframes fdShake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+@keyframes fdBlink { 50% { opacity: 0.2; } }
+
+#fdPrintSheet { display: none; }
+
+@media (max-width: 768px) {
+  .fd-hero { padding: 18px; }
+  .fd-hero h2 { font-size: 20px; }
+  .fd-hero-icon { display: none; }
+  .fd-subnav-btn { flex: 1 1 45%; }
+  .fd-board { padding: 12px; }
+  .fd-diff-wrap { grid-template-columns: 1fr; }
+  .fd-wordlist { max-width: none; flex-direction: row; flex-wrap: wrap; }
+  .fd-word { padding: 6px 10px; font-size: 14px; }
+}
+
+@media print {
+  body.fd-printing #fdPrintSheet, body.fd-printing #fdPrintSheet * { visibility: visible !important; }
+  body.fd-printing #fdPrintSheet { display: block !important; position: absolute !important; left: 0; top: 0; width: 100%; }
+  #fdPrintSheet h2 { font-size: 22px; margin: 0 0 6px; }
+  #fdPrintSheet table { border-collapse: collapse; margin: 14px 0; }
+  #fdPrintSheet td { width: 44px; height: 44px; border: 1.5px solid #333; text-align: center; font-size: 24px; font-weight: 800; }
+  #fdPrintSheet .fd-print-words { font-size: 18px; line-height: 2; }
+}
