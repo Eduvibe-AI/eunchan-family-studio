@@ -10,7 +10,7 @@
   <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet">
   <title>은찬, 은우 스튜디오</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>👑</text></svg>">
-  <link rel="stylesheet" href="style.css?v=20261019_2">
+  <link rel="stylesheet" href="style.css?v=20261208_4">
 </head>
 <body>
 
@@ -63,6 +63,9 @@
       </button>
       <button class="nav-tab-btn" data-tab="brain">
         <span>🧩</span> 두뇌 놀이터
+      </button>
+      <button class="nav-tab-btn" data-tab="homeclass">
+        <span>🏠</span> 수소비
       </button>
       <button class="nav-tab-btn parent-tab-btn" data-tab="parent" id="tabBtnParent" style="display: none;">
         <span>📊</span> 부모 분석·칭찬관
@@ -298,6 +301,21 @@
           <div class="adv-footer">
             <button type="button" class="btn-adv-pill primary" onclick="event.stopPropagation(); if(window.app){app.switchTab('brain');}">
               <span>놀이터 입장</span>
+              <span class="arrow">➔</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="adventure-card" role="button" tabindex="0" data-tab="homeclass" onclick="if(window.app){app.switchTab('homeclass');}">
+          <div>
+            <span class="adv-badge" style="background:#fce7f3;color:#be185d;">🏠 수소비 · 엄마표·아빠표</span>
+            <div class="adv-icon">📚</div>
+            <h3 class="adv-title">수소비: 집에서 하는 하루 1시간 수업</h3>
+            <p class="adv-desc">베이직·그로우·마스터·초등 1학년 4단계 48주! 한글·수학·칠교·한자·두뇌 톡톡·언어 톡톡·논술까지 엄마 아빠와 집에서 배워요.</p>
+          </div>
+          <div class="adv-footer">
+            <button type="button" class="btn-adv-pill primary" onclick="event.stopPropagation(); if(window.app){app.switchTab('homeclass');}">
+              <span>수업 시작</span>
               <span class="arrow">➔</span>
             </button>
           </div>
@@ -1257,6 +1275,55 @@
     </section>
 
     <!-- ==================== 5. 부모 전용 AI 분석 & 실시간 칭찬관 ==================== -->
+    <!-- ============================================================ -->
+    <!-- 🏠 엄마표·아빠표 집수업 (아소비 단계 구성 36주 커리큘럼) -->
+    <!-- ============================================================ -->
+    <section id="tab-homeclass" class="tab-content">
+      <div class="hc-hero">
+        <div>
+          <div class="hc-hero-tag">🏠 수소비 | 베이직 → 그로우 → 마스터 → 초등 1학년 | 엄마표 · 아빠표</div>
+          <h2>🏠 수소비: 집에서 하는 하루 1시간 수업</h2>
+          <p>아소비와 같은 단계·과목(한글·수학·칠교·한자 + 두뇌 톡톡·언어 톡톡, 마스터의 문해력·창의 논술·사고력 수학·창의 수학, 초등의 국어·어휘·연산·심화 수학)으로 <b>4단계 × 12주</b>를 짰어요. 활동은 집에 있는 물건으로 할 수 있게 새로 만들었어요.</p>
+        </div>
+        <div class="hc-hero-icon">🏠</div>
+      </div>
+
+      <div class="hc-subnav" role="tablist" aria-label="수소비 메뉴">
+        <button type="button" class="hc-subnav-btn active" data-hcview="week" onclick="app.hcSetView('week')">📅 주간 수업</button>
+        <button type="button" class="hc-subnav-btn" data-hcview="timetable" onclick="app.hcSetView('timetable')">🗓️ 주간 시간표</button>
+        <button type="button" class="hc-subnav-btn" data-hcview="bank" onclick="app.hcSetView('bank')">🎲 놀이 은행</button>
+        <button type="button" class="hc-subnav-btn" data-hcview="calc" onclick="app.hcSetView('calc')">🧮 연산 연습지</button>
+        <button type="button" class="hc-subnav-btn" data-hcview="tangram" onclick="app.hcSetView('tangram')">✂️ 칠교 도안</button>
+      </div>
+
+      <div id="homeClassRoot" class="hc-root">
+        <p class="hc-empty">수업 계획을 불러오는 중이에요...</p>
+      </div>
+
+      <div class="hc-tangram" id="hcTangramBox" style="display:none;">
+        <div class="hc-tangram-title">✂️ 칠교 조각이 없나요? 도안을 인쇄해서 오려 쓰세요</div>
+        <div class="hc-tangram-body">
+          <svg class="hc-tangram-svg" viewBox="0 0 4 4" role="img" aria-label="칠교 도안: 큰 정사각형을 7조각으로 나눈 그림">
+            <g stroke="#1e293b" stroke-width="0.03" stroke-linejoin="round">
+              <polygon points="0,0 4,0 2,2" fill="#fca5a5"/>
+              <polygon points="0,0 2,2 0,4" fill="#93c5fd"/>
+              <polygon points="4,0 4,2 3,1" fill="#fde68a"/>
+              <polygon points="3,1 4,2 3,3 2,2" fill="#86efac"/>
+              <polygon points="2,2 3,3 1,3" fill="#f9a8d4"/>
+              <polygon points="0,4 1,3 3,3 2,4" fill="#c4b5fd"/>
+              <polygon points="4,2 4,4 2,4" fill="#fdba74"/>
+            </g>
+          </svg>
+          <div class="hc-tangram-info">
+            <p><b>조각 7개</b>: 큰 삼각형 2 · 중간 삼각형 1 · 작은 삼각형 2 · 정사각형 1 · 평행사변형 1</p>
+            <p>두꺼운 종이(하드보드지)에 인쇄하거나 붙인 뒤 선을 따라 오려요. 아이가 직접 색칠하면 더 아껴 써요.</p>
+            <p><b>칠교 놀이 순서</b>: ① 조각 이름 알기 → ② 2~3조각 합치기 → ③ 선 있는 그림 따라 만들기 → ④ 선 없는 그림자 맞히기 → ⑤ 나만의 작품 만들고 설명하기</p>
+            <button type="button" class="hc-btn primary" onclick="app.hcPrintTangram()">🖨️ 칠교 도안 인쇄</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section id="tab-parent" class="tab-content">
       <div class="parent-hero-banner">
         <div class="parent-banner-info">
@@ -1515,6 +1582,102 @@
               <span>초기 비밀번호(0330)로 재설정</span>
             </button>
           </div>
+        </div>
+
+        <!-- 카드 6: 🧮 유아 수학 가이드 (아소비 커리큘럼 & 추천) -->
+        <div class="parent-card math-guide-card" id="parentMathGuideCard">
+          <div class="pcard-header">
+            <h3>🧮 유아 수학 가이드: 아소비 커리큘럼 & 나이별 추천</h3>
+            <span class="pcard-badge" style="background:#fce7f3; color:#be185d;">2026.12 정리</span>
+          </div>
+          <p class="pcard-desc">은찬이·은우의 유아 수학을 어떻게 이어갈지 고를 때 참고하는 자료입니다. 아소비 공식 사이트 내용을 정리했고, 다른 프로그램의 최신 가격·연령은 상담 때 꼭 확인하세요.</p>
+
+          <details class="mg-section" open>
+            <summary>🏫 아소비 한눈에 보기</summary>
+            <ul class="mg-list">
+              <li><b>대상</b>: 5~9세 (유치~초등 저학년), ㈜아소비교육</li>
+              <li><b>특징</b>: 국어·수학을 한 권에 담은 <b>융합형 교재</b> + 창의교구·수학교구·<b>칠교</b></li>
+              <li><b>수업</b>: 하루 1시간 (교습소형 주 4회가 일반적, 학원형은 주 5회도 있음)</li>
+              <li><b>교습비</b>: 월 <b>187,000원~</b> (주 5일·차량 여부에 따라 변동)</li>
+              <li><b>입회</b>: 진단 테스트 + 종합심리검사(SPTP) / 무료 체험 수업 있음 / 상담 1688-1993</li>
+            </ul>
+          </details>
+
+          <details class="mg-section" open>
+            <summary>📚 유치 프로그램 3단계</summary>
+            <div class="mg-table-wrap">
+              <table class="mg-table">
+                <thead>
+                  <tr><th>단계</th><th>목표</th><th>국어 교재</th><th>수학 교재</th></tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><span class="mg-step s1">베이직</span><br><small>학습 첫 시작</small></td>
+                    <td>감각교구로 놀이하듯 기초 개념, 운필력</td>
+                    <td>베이직 한글 1~12호</td>
+                    <td>베이직 수학 1~12호<br>베이직 칠교 1~12호</td>
+                  </tr>
+                  <tr>
+                    <td><span class="mg-step s2">그로우</span><br><small>기본기</small></td>
+                    <td>한글·수 개념 다지기, 어휘력·사고력</td>
+                    <td>한글 1~13-1호 (18권)<br>한자 1-상~37호 (44권)</td>
+                    <td>수학 1~16-1호 (23권)<br>칠교 1~24호</td>
+                  </tr>
+                  <tr>
+                    <td><span class="mg-step s3">마스터</span><br><small>초등 준비</small></td>
+                    <td>문해력·논술 기초, 수학 전 영역 심화</td>
+                    <td>기초 문해력 (5권)<br>기본 문해력 (10권)<br>창의 논술 (4권), 한자</td>
+                    <td>사고력 수학 (10권: 규칙·측정·공간·수·기하)<br>창의 수학 (4권), 칠교</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="mg-note">특별 프로그램: 두뇌 톡톡 (36권), 언어 톡톡 (8권)</p>
+          </details>
+
+          <details class="mg-section">
+            <summary>🎒 초등 1학년 과정</summary>
+            <ul class="mg-list">
+              <li><b>국어 쪽</b>: 국어수학-국어 (월 교재), 심화 문해력 논술, 어휘 마침표 (1~12호), 한자</li>
+              <li><b>수학 쪽</b>: 국어수학-수학 (월 교재), 초등심화 수학 (1-1, 1-2), 연산 (1~57호)</li>
+              <li><b>방학 특별 교재</b>: 독해 논리</li>
+            </ul>
+          </details>
+
+          <details class="mg-section">
+            <summary>🔍 비슷한 프로그램</summary>
+            <ul class="mg-list">
+              <li><b>교구 중심 + 국어·수학</b>: 플레이팩토 키즈 (웅진, 4~7세, 아소비와 가장 비슷) · 눈높이·재능·구몬 유아 과정 (학습지형)</li>
+              <li><b>수학 사고력 심화 (6~7세~)</b>: 소마, 시매쓰 예비 과정 · 시판 교재 (팩토, 1031 Pre 등)</li>
+              <li><b>교구 놀이</b>: 가베(은물), 칠교 – 도형·공간 감각</li>
+            </ul>
+          </details>
+
+          <details class="mg-section" open>
+            <summary>👶 나이별 추천 (자녀 학습용)</summary>
+            <div class="mg-age-grid">
+              <div class="mg-age">
+                <div class="mg-age-title">만 4~5세 · 수 감각과 놀이</div>
+                <p><b>기관</b>: 아소비 베이직 / 플레이팩토 키즈</p>
+                <p><b>집</b>: 칠교, 패턴블록, 주사위 보드게임, 생활 속 세기 (계단·과일)</p>
+              </div>
+              <div class="mg-age">
+                <div class="mg-age-title">만 5~6세 · 기본 개념</div>
+                <p><b>기관</b>: 아소비 그로우 / 학습지형</p>
+                <p><b>집</b>: 하루 10~15분 얇은 유아 사고력 문제집</p>
+              </div>
+              <div class="mg-age">
+                <div class="mg-age-title">만 6~7세 · 초등 준비</div>
+                <p><b>기관</b>: 아소비 마스터 / 소마·시매쓰 예비 과정</p>
+                <p><b>집</b>: 한 자릿수 덧셈·뺄셈 + 사고력 교재 1권, 1학년 1학기 교과서 미리 보기</p>
+              </div>
+            </div>
+            <div class="mg-tips">
+              💡 <b>공통 팁</b>: ① 진도보다 "수학이 재밌다"는 경험이 먼저 ② 매일 10~20분 짧게 ③ 체험 수업으로 아이 반응 먼저 보기 ④ 아소비는 월 18.7만 원~, 엄마표는 저렴하지만 부모 시간이 들어가요
+            </div>
+          </details>
+
+          <p class="mg-source">출처: <a href="https://www.asobi.co.kr/process_basic" target="_blank" rel="noopener">아소비 베이직</a> · <a href="https://www.asobi.co.kr/process_grow" target="_blank" rel="noopener">그로우</a> · <a href="https://www.asobi.co.kr/process_master" target="_blank" rel="noopener">마스터</a> · <a href="https://www.asobi.co.kr/program_elementary1" target="_blank" rel="noopener">초등 1학년</a></p>
         </div>
 
       </div>
@@ -1984,5 +2147,8 @@
   <script src="content_data.js?v=20261019_2"></script>
   <script src="app.js?v=20261019_2"></script>
   <script src="games_engine.js?v=20261019_2"></script>
+  <script src="home_class_data.js?v=20261208_2"></script>
+  <script src="suso_extra_data.js?v=20261208_1"></script>
+  <script src="home_class.js?v=20261208_2"></script>
 </body>
 </html>
