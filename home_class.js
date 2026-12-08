@@ -99,6 +99,7 @@
     st.week = st.week || {};
     st.days = st.days || {};
     st.checks = st.checks || {};
+    st.quiz = st.quiz || {};
     st.view = VIEWS.indexOf(st.view) >= 0 ? st.view : 'week';
     st.bankSubject = st.bankSubject || 'all';
     st.calcType = st.calcType || '';
@@ -139,9 +140,26 @@
     return { st: st, child: child, childMeta: childMeta, stage: stage, week: wk };
   };
 
+  // 이번 주에 아이 미션이 있는 과목들
+  function missionKeys(week) {
+    return SUBJECT_ORDER.filter(function (sk) { return !!week[sk]; });
+  }
+  EduApp.prototype.hcMissionStatus = function (child, stageId, w) {
+    var stage = stageById(stageId);
+    var week = stage && stage.weeks[w];
+    if (!week) return { keys: [], done: 0, total: 0 };
+    var q = this.hcState().quiz[key(child, stageId, w)] || {};
+    var keys = missionKeys(week);
+    var done = keys.filter(function (sk) { return q[sk] > 0; }).length;
+    return { keys: keys, done: done, total: keys.length, stars: q };
+  };
+
+  // 주차 완료: 월~목 4일 체크를 다 했거나, 이번 주 아이 미션을 모두 풀었을 때
   EduApp.prototype.hcWeekDone = function (child, stageId, w) {
     var d = this.hcState().days[key(child, stageId, w)] || [];
-    return d.filter(Boolean).length >= 4;
+    if (d.filter(Boolean).length >= 4) return true;
+    var ms = this.hcMissionStatus(child, stageId, w);
+    return ms.total > 0 && ms.done >= ms.total;
   };
 
   // ---- 공통 머리 (아이·단계 선택) ------------------------------------------
@@ -206,6 +224,15 @@
     h += '<button type="button" class="hc-btn primary" onclick="app.hcSelectWeek(' + (w + 1) + ')"' + (w === stage.weeks.length - 1 ? ' disabled' : '') + '>다음 주 ▶</button>';
     h += '</div></div>';
 
+    var ms = self.hcMissionStatus(cur.child, stage.id, w);
+    if (ms.total && window.SUSO_QUIZ) {
+      var next = ms.keys.filter(function (sk) { return !(ms.stars[sk] > 0); })[0];
+      h += '<div class="hc-mission-bar"><div><b>🎯 ' + esc(cur.childMeta.name) + '의 이번 주 미션</b><span>과목마다 화면에서 직접 풀어요. 다 풀면 이번 주가 완료돼요.</span></div>';
+      h += '<div class="hc-mission-dots">' + ms.keys.map(function (sk) { var s = ms.stars[sk] || 0; return '<span class="' + (s ? 'on' : '') + '" title="' + esc(subjectLabel(sk, stage.id)) + '">' + SUBJECT_META[sk].icon + '</span>'; }).join('') + '</div>';
+      h += '<div class="hc-mission-count">' + ms.done + ' / ' + ms.total + '</div>';
+      h += next ? '<button type="button" class="hc-btn primary" onclick="app.hcQuizStart(\'' + next + '\')">' + (ms.done ? '▶ 이어서 풀기' : '▶ 미션 시작') + '</button>' : '<span class="hc-mission-done">🎉 이번 주 미션 완료!</span>';
+      h += '</div>';
+    }
     h += '<div class="hc-days">';
     data.dayPlan.forEach(function (d, i) {
       var on = !!days[i];
@@ -221,6 +248,10 @@
       h += '<div class="hc-subject hc-c-' + meta.cls + '">';
       h += '<div class="hc-subject-tag">' + meta.icon + ' ' + esc(subjectLabel(sk, stage.id)) + '</div>';
       h += '<h4>' + esc(act.title) + '</h4>';
+      if (window.SUSO_QUIZ) {
+        var sv = (ms.stars && ms.stars[sk]) || 0;
+        h += '<button type="button" class="hc-quiz-btn' + (sv ? ' done' : '') + '" onclick="app.hcQuizStart(\'' + sk + '\')">' + (sv ? '✅ 미션 완료 ' + '⭐'.repeat(sv) + ' · 다시 풀기' : '🎯 아이 미션 풀기') + '</button>';
+      }
       h += '<div class="hc-prep"><b>준비물</b> ' + esc(act.prep) + '</div>';
       h += '<ol class="hc-steps">' + act.steps.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol>';
       if (sk === 'calc') {
@@ -597,10 +628,167 @@
     } catch (e) { saveLocal(); }
   };
 
+  // ---- 아이 미션 플레이어 ---------------------------------------------------
+  function quizModal() {
+    var m = document.getElementById('hcQuizModal');
+    if (!m) {
+      m = document.createElement('div');
+      m.id = 'hcQuizModal';
+      m.className = 'sq-modal';
+      m.setAttribute('role', 'dialog');
+      m.setAttribute('aria-modal', 'true');
+      document.body.appendChild(m);
+    }
+    return m;
+  }
+  function optHtml(o) { return o.charAt(0) === '<' ? o : esc(o); }
+
+  EduApp.prototype.hcQuizStart = function (sk) {
+    if (!window.SUSO_QUIZ) return;
+    var cur = this.hcCurrent();
+    var week = cur.stage.weeks[cur.week];
+    if (!week || !week[sk]) return;
+    var qs = window.SUSO_QUIZ.build(cur.stage.id, cur.week, sk, week, cur.stage);
+    if (!qs || !qs.length) { if (this.showToast) this.showToast('이 과목은 미션을 준비 중이에요.'); return; }
+    this._hcQuiz = { sk: sk, qs: qs, i: 0, miss: 0, locked: false, child: cur.child, stageId: cur.stage.id, week: cur.week };
+    document.body.classList.add('sq-open');
+    if (this.playPop) this.playPop();
+    this.hcQuizRender();
+  };
+
+  EduApp.prototype.hcQuizRender = function () {
+    var z = this._hcQuiz;
+    if (!z) return;
+    var m = quizModal();
+    var stage = stageById(z.stageId);
+    var meta = SUBJECT_META[z.sk];
+    var q = z.qs[z.i];
+    var self = this;
+    var h = '<div class="sq-card">';
+    h += '<div class="sq-top"><span class="sq-tag hc-c-' + meta.cls + '">' + meta.icon + ' ' + esc(subjectLabel(z.sk, stage.id)) + '</span><span class="sq-num">' + (z.i + 1) + ' / ' + z.qs.length + '</span><button type="button" class="sq-close" onclick="app.hcQuizClose()" aria-label="닫기">✕</button></div>';
+    h += '<div class="sq-progress"><i style="width:' + Math.round(z.i / z.qs.length * 100) + '%"></i></div>';
+    if (q.memo && !z.memoDone) {
+      h += '<div class="sq-memo"><p>👀 잘 보고 기억해요!</p><div class="sq-row">' + q.memo.map(function (e) { return '<span>' + e + '</span>'; }).join('') + '</div>';
+      h += '<button type="button" class="hc-btn primary" onclick="app.hcQuizMemoDone()">다 기억했어요 ▶</button></div></div>';
+      m.innerHTML = h;
+      clearTimeout(z.memoTimer);
+      z.memoTimer = setTimeout(function () { if (self._hcQuiz === z && !z.memoDone) self.hcQuizMemoDone(); }, 2500 + q.memo.length * 700);
+      if (this.speak) this.speak('잘 보고 기억해요!', 'ko-KR');
+      return;
+    }
+    if (q.passage) h += '<div class="sq-passage">' + esc(q.passage) + '</div>';
+    h += '<div class="sq-q"><span>' + esc(q.q) + '</span><button type="button" class="sq-say" onclick="app.hcQuizSay()" aria-label="문제 듣기">🔊</button></div>';
+    if (q.visual) h += '<div class="sq-visual">' + q.visual + '</div>';
+    var short = q.big || q.opts.every(function (o) { return o.charAt(0) !== '<' && o.length <= 3; });
+    h += '<div class="sq-opts' + (short ? ' big' : '') + (q.opts.length === 2 ? ' two' : q.opts.length === 4 ? ' four' : '') + '">';
+    q.opts.forEach(function (o, i) {
+      h += '<button type="button" class="sq-opt" data-i="' + i + '" onclick="app.hcQuizAnswer(' + i + ', this)">' + optHtml(o) + '</button>';
+    });
+    h += '</div></div>';
+    m.innerHTML = h;
+    z.locked = false;
+    this.hcQuizSay();
+  };
+
+  EduApp.prototype.hcQuizMemoDone = function () {
+    var z = this._hcQuiz;
+    if (!z) return;
+    clearTimeout(z.memoTimer);
+    z.memoDone = true;
+    this.hcQuizRender();
+  };
+
+  EduApp.prototype.hcQuizSay = function () {
+    var z = this._hcQuiz;
+    if (!z || !this.speak) return;
+    var q = z.qs[z.i];
+    try { this.speak(String(q.say || q.q).replace(/[“”"「」→↔○□?_]/g, ' '), 'ko-KR'); } catch (e) {}
+  };
+
+  EduApp.prototype.hcQuizAnswer = function (i, btn) {
+    var z = this._hcQuiz;
+    if (!z || z.locked) return;
+    var q = z.qs[z.i];
+    var self = this;
+    if (i === q.ans) {
+      z.locked = true;
+      if (btn) btn.classList.add('ok');
+      if (this.playPop) this.playPop();
+      setTimeout(function () {
+        if (self._hcQuiz !== z) return;
+        z.i++;
+        z.memoDone = false;
+        if (z.i >= z.qs.length) self.hcQuizFinish();
+        else self.hcQuizRender();
+      }, 650);
+    } else {
+      z.miss++;
+      if (btn) { btn.classList.add('bad'); btn.disabled = true; }
+      if (this.playBeep) { try { this.playBeep(220, 'square', 0.15, 0.05); } catch (e) {} }
+      if (this.speak) this.speak('다시 한번 생각해 볼까?', 'ko-KR');
+    }
+  };
+
+  EduApp.prototype.hcQuizFinish = function () {
+    var z = this._hcQuiz;
+    var st = this.hcState();
+    var k = key(z.child, z.stageId, z.week);
+    var stage = stageById(z.stageId);
+    var wasDone = this.hcWeekDone(z.child, z.stageId, z.week);
+    var stars = z.miss === 0 ? 3 : (z.miss <= 2 ? 2 : 1);
+    st.quiz[k] = st.quiz[k] || {};
+    st.quiz[k][z.sk] = Math.max(st.quiz[k][z.sk] || 0, stars);
+    saveState(st);
+    var label = subjectLabel(z.sk, stage.id);
+    var childName = z.child === 'eunwoo' ? '은우' : '은찬이';
+    this.hcLog(z.child, '🎯', '수소비 ' + stage.name + ' ' + (z.week + 1) + '주차 ' + label + ' 미션', stage.weeks[z.week].theme + ' · ⭐' + stars + ' (틀림 ' + z.miss + '번)');
+    var ms = this.hcMissionStatus(z.child, z.stageId, z.week);
+    var next = ms.keys.filter(function (sk) { return !(ms.stars[sk] > 0); })[0];
+    var nowDone = this.hcWeekDone(z.child, z.stageId, z.week);
+    var h = '<div class="sq-card sq-end">';
+    h += '<div class="sq-top"><span></span><span></span><button type="button" class="sq-close" onclick="app.hcQuizClose()" aria-label="닫기">✕</button></div>';
+    h += '<div class="sq-end-emoji">' + (stars === 3 ? '🏆' : stars === 2 ? '🎉' : '👍') + '</div>';
+    h += '<div class="sq-stars">' + '⭐'.repeat(stars) + '<span>' + '☆'.repeat(3 - stars) + '</span></div>';
+    h += '<h3>' + esc(label) + ' 미션 완료!</h3>';
+    h += '<p>' + z.qs.length + '문제 중 한 번에 맞힌 문제가 많아요. 틀린 횟수: ' + z.miss + '번</p>';
+    h += '<p class="sq-week-state">이번 주 미션 ' + ms.done + ' / ' + ms.total + (nowDone ? ' · 🎉 이번 주 완료!' : '') + '</p>';
+    h += '<div class="sq-end-btns">';
+    if (next) h += '<button type="button" class="hc-btn primary" onclick="app.hcQuizStart(\'' + next + '\')">다음 과목: ' + SUBJECT_META[next].icon + ' ' + esc(subjectLabel(next, stage.id)) + ' ▶</button>';
+    h += '<button type="button" class="hc-btn" onclick="app.hcQuizStart(\'' + z.sk + '\')">🔄 다시 풀기</button>';
+    h += '<button type="button" class="hc-btn" onclick="app.hcQuizClose()">닫기</button>';
+    h += '</div></div>';
+    quizModal().innerHTML = h;
+    if (nowDone && !wasDone) {
+      if (this.playFanfare) { try { this.playFanfare(); } catch (e) {} }
+      if (this.showToast) this.showToast('🎉 ' + childName + ' ' + stage.name + ' ' + (z.week + 1) + '주차 완료! 칭찬 도장을 보내 주세요.', 3200);
+      if (this.speak) this.speak('이번 주 미션을 모두 끝냈어요! 정말 대단해요!', 'ko-KR');
+    } else {
+      if (this.playSuccess) { try { this.playSuccess(); } catch (e) {} }
+      if (this.speak) this.speak(stars === 3 ? '최고예요! 별 세 개!' : '잘했어요!', 'ko-KR');
+    }
+    this._hcQuiz = null;
+    this.renderHomeClass();
+  };
+
+  EduApp.prototype.hcQuizClose = function () {
+    if (this._hcQuiz) clearTimeout(this._hcQuiz.memoTimer);
+    this._hcQuiz = null;
+    var m = document.getElementById('hcQuizModal');
+    if (m) m.remove();
+    document.body.classList.remove('sq-open');
+    try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {}
+    this.renderHomeClass();
+  };
+
   // ---- 탭 전환에 연결 -------------------------------------------------------
   var origSwitch = EduApp.prototype.switchTab;
   EduApp.prototype.switchTab = function (tabId) {
     origSwitch.call(this, tabId);
+    if (tabId !== 'homeclass' && document.getElementById('hcQuizModal')) {
+      this._hcQuiz = null;
+      document.getElementById('hcQuizModal').remove();
+      document.body.classList.remove('sq-open');
+    }
     if (tabId === 'homeclass') {
       try { this.renderHomeClass(); } catch (e) { console.error('Suso render error:', e); }
     }
